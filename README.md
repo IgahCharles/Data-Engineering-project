@@ -1,54 +1,69 @@
-# Project Overview
-In today's data-driven world, organizations deal with vast amounts of data that require efficient processing and analysis. To tackle this challenge, a batch-processing-based data architecture can provide a scalable and reliable solution. 
-The objective of this project is to design and implement a robust batch-processing data architecture for a data-intensive machine learning application. The architecture will have the capabilities to ingest vast amounts of data, store it efficiently, and preprocess and aggregate the data for seamless integration with the machine learning application. In this phase, I will cover an in-depth exploration of selected software components, architectural design, data source, and a visual represent the proposed system architecture.
+# Data architecture for a data-intensive ML application: Kafka + Spark
 
-## Architecture Overview
-The batch-processing-based data architecture is designed to handle large volumes of data in regular intervals or batches. This project consists of Six (6) layers, which are as follows:
+A containerised data pipeline that ingests 1.45 million New York City taxi trips through **Apache Kafka** and
+processes them with **Apache Spark**, as the foundation of a machine-learning application on trip durations.
 
-### Data Source
-Dataset Name: New York City Taxi Trip Duration
-Source: Kaggle
-Link to Dataset: https://www.kaggle.com/c/nyc-taxi-trip-duration/data      
-This dataset includes details of over 1.45 million taxi trips in New York City. It includes data points such as pickup time, drop-off time, trip duration, passenger count, pickup longitude, pickup latitude, drop-off longitude, and drop-off latitude.
-The main points of interest for this project are the pickup time (timestamp) and the trip duration. The large number of data points and the presence of a timestamp make this dataset a suitable option.
+```mermaid
+flowchart LR
+    CSV[(NYC taxi trips<br/>CSV)] --> P[producer.py<br/>Kafka producer]
+    P --> K{{Kafka topic<br/>nyc-taxi-data}}
+    K --> C[consumer.py<br/>Kafka consumer]
+    K --> S[spark.py<br/>Spark Structured Streaming]
+    S --> O[(Processed data<br/>for the ML application)]
+    subgraph Docker Compose
+      Z[ZooKeeper] --- K
+      M[Spark master] --- W[Spark worker]
+    end
+```
 
-#### Potential Uses:
-This data can be used to study patterns in taxi usage, trip durations, traffic patterns based on trip durations and times, etc. It could be of particular interest to traffic management studies, urban planning, and ride-hailing services optimization.
+## Why this design
 
-### Data Ingestion Layer
-The data ingestion layer focuses on efficiently capturing and transferring the incoming data to the processing pipeline. It consists of the following several microservices:      
-•	Event Streaming: For this project, I will be using Apache Kafka which is used to handle real-time data streaming and queuing. The reason for this is that it ensures fault-tolerant, scalable, and reliable ingestion of data from multiple sources.
-•	Batch Processing: For this, I will use Apache Spark which enables the processing of large volumes of data in batch mode. 
+Organisations deal with large volumes of data that need efficient, reliable processing before any model can use
+them. The architecture separates the concerns:
 
-# Getting Started
-## Prerequisites
-+ Docker and Docker Compose installed
-+ Git
+| Layer | Technology | Role |
+|---|---|---|
+| Data source | NYC Taxi Trip Duration (Kaggle) | 1.45 million trips with pickup and drop-off times and locations, passenger counts and durations |
+| Ingestion | Apache Kafka (with ZooKeeper) | Fault-tolerant, scalable queue that decouples producers from consumers |
+| Processing | Apache Spark (master + worker) | Distributed processing of the stream and of large batches |
+| Deployment | Docker Compose | The whole stack starts with one command and runs the same everywhere |
 
-## Steps:
-1. Clone the repository:   
-git clone https://github.com/IgahCharles/Data-Engineering-project.git   
+The timestamps and trip durations make the data well suited to studying taxi demand, traffic patterns by time of
+day, and trip-duration prediction - useful for urban planning and ride-hailing optimisation.
+
+## Run it
+
+Prerequisites: Docker with Docker Compose, Python 3, and `train.csv` from the
+[NYC Taxi Trip Duration](https://www.kaggle.com/c/nyc-taxi-trip-duration/data) competition saved as
+`nyc-taxi-data.csv` in this folder.
+
+```bash
+git clone https://github.com/IgahCharles/Data-Engineering-project.git
 cd Data-Engineering-project
+pip install -r requirements.txt
 
-2. Spin up the Docker services:
-   
-   docker-compose up -d
-4. Ingest the data into Kafka:
-   Execute the provided Python script to read nyc-taxi-data.csv and produce its records to the Kafka topic.
-   
-   python producer.py
-   
-5. Process the data with Spark:      
-Execute the provided PySpark script to consume and process the data from the Kafka topic.
+docker-compose up -d          # ZooKeeper, Kafka, Spark master and worker
+python producer.py            # sends every trip to the Kafka topic nyc-taxi-data
+python consumer.py            # optional: prints the messages as they arrive
 
-spark-submit --packages org.apache.spark:spark-sql-kafka-0-10:<spark_version> consumer.py
+# process the stream with Spark (use the Kafka package that matches your Spark version)
+spark-submit --packages org.apache.spark:spark-sql-kafka-0-10_2.12:<spark-version> spark.py
+```
 
-   
+Spark's web interface is at http://localhost:8080 while the stack is running. Stop everything with
+`docker-compose down`.
 
+## Files
 
- 
+| File | |
+|---|---|
+| `docker-compose.yml` | ZooKeeper, Kafka, Spark master and Spark worker |
+| `producer.py` | Reads the CSV and produces one Kafka message per trip |
+| `consumer.py` | A simple Kafka consumer that prints the messages |
+| `spark.py` | Spark Structured Streaming job that reads the topic and writes the stream |
 
+## Next steps
 
- 
- 
-
+- Parse the messages into typed columns and aggregate trips per hour and area in Spark.
+- Write the processed data to Parquet for the ML application.
+- Add a model that predicts trip duration from the processed features.
